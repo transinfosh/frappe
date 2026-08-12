@@ -1,9 +1,12 @@
 .layout-main-section-wrapper:not(.disable-scrolling) {
 	.frappe-list {
 		.result-container {
+			overflow: auto;
+			scrollbar-gutter: stable;
 			.result {
 				min-width: 100%;
 				width: auto;
+				overflow: visible;
 
 				// wide rows scroll sideways; a phone has no sideways scroll, so its rows fit the screen
 				@media (min-width: map-get($grid-breakpoints, "sm") + 1) {
@@ -778,10 +781,11 @@ input.list-header-checkbox {
 .list-view {
 	.frappe-list {
 		.result-container {
-			overflow-x: auto;
+			overflow: auto;
+			scrollbar-gutter: stable;
 
 			.result {
-				overflow-y: hidden;
+				overflow: visible;
 				display: table;
 				width: 100%;
 			}
