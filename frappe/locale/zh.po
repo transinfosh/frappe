@@ -15289,7 +15289,7 @@ msgstr "从Gravatar.com网站获取您的个人图标，"
 #: frappe/desk/page/setup_wizard/setup_wizard.js:359
 #: frappe/desk/page/setup_wizard/setup_wizard.js:484
 msgid "Getting started"
-msgstr ""
+msgstr "快速入门"
 
 #. Label of the git_branch (Data) field in DocType 'Installed Application'
 #: frappe/core/doctype/installed_application/installed_application.json:19
@@ -21926,7 +21926,7 @@ msgstr "页面底部的更多内容。"
 #: frappe/public/js/frappe/views/communication.js:157
 #: frappe/public/js/frappe/views/communication.js:473
 msgid "More options"
-msgstr ""
+msgstr "更多选项"
 
 #: frappe/public/js/frappe/views/communication.js:236
 msgid "More send options"
@@ -29499,7 +29499,7 @@ msgstr "重置为默认"
 
 #: frappe/public/js/frappe/data_import/import_tree_preview.js:63
 msgid "Reset all"
-msgstr ""
+msgstr "全部重置"
 
 #: frappe/public/js/frappe/ui/sidebar/dock_manager.js:265
 msgid "Reset for everyone"
@@ -44944,3 +44944,88 @@ msgstr "启用 RS256 前，请为本站点配置有效的 RSA 签名密钥。"
 #: frappe/oauth.py
 msgid "The OIDC signing key is temporarily unavailable."
 msgstr "OIDC 签名密钥暂时不可用。"
+
+#: ui/src/components/Onboarding/HelpCenter.vue:16
+msgid "All articles"
+msgstr "所有文章"
+
+#: ui/src/components/Onboarding/GettingStartedBanner.vue:36
+msgid "All steps are completed successfully"
+msgstr "已成功完成所有步骤"
+
+#: ui/src/components/Onboarding/IntermediateStepModal.vue:41
+msgid "Button Label"
+msgstr "按钮标签"
+
+#: ui/src/components/Onboarding/HelpModal.vue:80
+msgid "Help center"
+msgstr "帮助中心"
+
+#: ui/src/components/Onboarding/HelpModal.vue:101
+msgid "Help centre"
+msgstr "帮助中心"
+
+#: ui/src/components/Onboarding/HelpModal.vue:19
+msgid "Maximize"
+msgstr "最大化"
+
+#: ui/src/components/Onboarding/HelpCenter.vue:17
+msgid "Open docs"
+msgstr "打开文档"
+
+#: ui/src/components/Onboarding/HelpModal.vue:88
+msgid "Reset onboarding steps"
+msgstr "重置入门步骤"
+
+#: ui/src/components/Onboarding/HelpCenter.vue:6
+msgid "Search articles..."
+msgstr "搜索文章…"
+
+#: ui/src/components/Onboarding/OnboardingSteps.vue:28
+msgid "Skip all"
+msgstr "全部跳过"
+
+#: ui/src/components/Onboarding/GettingStartedBanner.vue:41
+msgid "Start now"
+msgstr "立即开始"
+
+#: ui/src/components/TrialBanner/TrialBanner.vue:48
+msgid "Trial ends in {0} days"
+msgstr "试用期将在 {0} 天后结束"
+
+#: ui/src/components/TrialBanner/TrialBanner.vue:49
+msgid "Trial ends tomorrow"
+msgstr "试用期将于明天结束"
+
+#: ui/src/components/TrialBanner/TrialBanner.vue:15
+#: ui/src/components/TrialBanner/TrialBanner.vue:23
+msgid "Upgrade plan"
+msgstr "升级套餐"
+
+#: ui/src/components/TrialBanner/TrialBanner.vue:12
+msgid "Upgrade to a paid plan for uninterrupted services"
+msgstr "升级至付费套餐，避免服务中断"
+
+#: ui/src/components/Onboarding/GettingStartedBanner.vue:22
+msgid "You are all set"
+msgstr "一切就绪"
+
+#: ui/src/components/Onboarding/OnboardingSteps.vue:101
+msgid "You need to complete \"{0}\" first."
+msgstr "请先完成“{0}”。"
+
+#: ui/src/components/Onboarding/IntermediateStepModal.vue:17
+msgid "Your browser does not support the video tag."
+msgstr "您的浏览器不支持 video 标签。"
+
+#: ui/src/components/Onboarding/OnboardingSteps.vue:14
+msgid "{0}% completed"
+msgstr "已完成 {0}%"
+
+#: ui/src/components/Onboarding/GettingStartedBanner.vue:13
+msgid "{0}/{1} steps"
+msgstr "{0}/{1} 个步骤"
+
+#: ui/src/components/Onboarding/OnboardingSteps.vue:8
+msgid "{0}/{1} steps completed"
+msgstr "已完成 {0}/{1} 个步骤"
