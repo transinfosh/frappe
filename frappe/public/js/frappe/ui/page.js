@@ -80,12 +80,12 @@ frappe.ui.Page = class Page {
 		if (this.scroll_mode !== "internal") return;
 
 		const $main_section = this.wrapper.closest(".main-section");
-		this.wrapper.on("show.internal-scroll", () => {
-			$main_section.addClass("has-internal-scroll");
-		});
-		this.wrapper.on("hide.internal-scroll", () => {
-			$main_section.removeClass("has-internal-scroll");
-		});
+		const toggle = (active) => {
+			$main_section.toggleClass("has-internal-scroll", active);
+			document.body.classList.toggle("full-height-page", active);
+		};
+		this.wrapper.on("show.internal-scroll", () => toggle(true));
+		this.wrapper.on("hide.internal-scroll", () => toggle(false));
 	}
 
 	setup_awesomebar() {
