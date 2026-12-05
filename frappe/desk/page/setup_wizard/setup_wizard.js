@@ -691,7 +691,11 @@ frappe.setup.utils = {
 
 					frappe.db.get_value(
 						"User",
-						{ name: ["not in", ["Administrator", "Guest"]] },
+						{
+							name: ["not in", ["Administrator", "Guest"]],
+							user_type: "System User",
+							enabled: 1,
+						},
 						["full_name", "email"],
 						(r) => {
 							if (r) {
