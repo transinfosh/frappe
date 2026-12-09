@@ -458,8 +458,11 @@ def add_home_page(bootinfo, docs):
 		return
 	home_page = frappe.db.get_default("desktop:home_page")
 
-	if not frappe.is_setup_complete():
+	setup_complete = frappe.is_setup_complete()
+	if not setup_complete:
 		bootinfo.setup_wizard_requires = frappe.get_hooks("setup_wizard_requires")
+	elif home_page == "setup-wizard":
+		home_page = "desktop"
 
 	try:
 		page = frappe.desk.desk_page.get(home_page)

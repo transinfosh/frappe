@@ -293,3 +293,15 @@ class TestPermissionQueries(IntegrationTestCase):
 		# Test user must not see admin user's report
 		self.assertNotIn("Test Admin Report", allowed_reports)
 		self.assertIn("Test User Report", allowed_reports)
+
+	def test_add_home_page_skips_setup_wizard_when_setup_is_complete(self):
+		from frappe.boot import add_home_page
+
+		frappe.set_user("Administrator")
+		prev_home = frappe.db.get_default("desktop:home_page")
+		self.addCleanup(frappe.db.set_default, "desktop:home_page", prev_home)
+		frappe.db.set_default("desktop:home_page", "setup-wizard")
+
+		bootinfo = frappe._dict()
+		add_home_page(bootinfo, [])
+		self.assertEqual(bootinfo.home_page, "desktop")
