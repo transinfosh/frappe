@@ -29,6 +29,23 @@ class TestStudioApp(FrappeTestCase):
 		self.assertEqual(app.app_title, "My Build App")
 		self.assertEqual(app.route, "my-build-app")
 
+	def test_production_context_without_webserver_port(self):
+		app = make_studio_app(app_name="production-context")
+		with patch.dict(frappe.conf, developer_mode=0):
+			frappe.conf.pop("webserver_port", None)
+			context = get_renderer_context(app)
+
+		self.assertNotIn("vite_dev_server_host", context)
+
+	def test_developer_context_uses_default_and_configured_webserver_ports(self):
+		app = make_studio_app(app_name="developer-context")
+		with patch.dict(frappe.conf, developer_mode=1):
+			frappe.conf.pop("webserver_port", None)
+			self.assertEqual(get_renderer_context(app).vite_dev_server_host, f"{frappe.local.site}:8080")
+
+			frappe.conf.webserver_port = 8005
+			self.assertEqual(get_renderer_context(app).vite_dev_server_host, f"{frappe.local.site}:8085")
+
 	def test_router_file_moves_between_the_database_and_the_repository(self):
 		with exports_in_tempdir():
 			app = make_studio_app(app_title="Routed Custom App", app_name="routed-custom-app")

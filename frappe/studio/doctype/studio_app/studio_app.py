@@ -183,7 +183,8 @@ class StudioApp(WebsiteGenerator):
 
 		context.base_url = frappe.utils.get_url(self.route)
 		context.boot = self.get_boot()
-		context.vite_dev_server_host = get_vite_dev_server_host()
+		if context.is_developer_mode:
+			context.vite_dev_server_host = get_vite_dev_server_host()
 
 	def get_router_file(self) -> str | None:
 		if not (self.is_standard and self.frappe_app):
@@ -655,7 +656,8 @@ def custom_vue_component_names(blocks) -> set[str]:
 
 
 def get_vite_dev_server_port():
-	port_offset = frappe.conf.webserver_port - 8000
+	webserver_port = frappe.conf.get("webserver_port") or 8000
+	port_offset = webserver_port - 8000
 	return 8080 + port_offset
 
 
