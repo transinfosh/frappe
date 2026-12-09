@@ -48,7 +48,7 @@ frappe.ui.form.get_breadcrumbs = function (frm) {
 			? `${slug}/view/${frappe.model.user_settings[frm.doctype]?.last_view || "Tree"}`
 			: slug;
 		items.push({
-			label: __(frm.doctype),
+			label: frappe.model.get_translated_doctype_title(frm.meta),
 			href: `/desk/${route}`,
 		});
 	}
