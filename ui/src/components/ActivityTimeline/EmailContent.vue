@@ -6,7 +6,6 @@
 		sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
 		referrerpolicy="no-referrer"
 		class="prose-f email-fade block h-10 w-full"
-		:style="{ maxHeight: `${MAX_CONTENT_HEIGHT}px` }"
 	/>
 </template>
 <!-- sandboxed + CSP: scripts and external resources can't load -->
@@ -17,8 +16,6 @@ import { applyCssToIframe, bottomFade, stripEmailColors, useDataTheme } from "./
 const props = defineProps<{
 	content: string;
 }>();
-
-const MAX_CONTENT_HEIGHT = 500; // in px; taller emails scroll inside the iframe, with the bottom edge faded while more remains.
 
 const iframeRef = ref<HTMLIFrameElement | null>(null);
 const dataTheme = useDataTheme(); // needed for the iframe to inherit the host's theme (dark/light) so the email content matches the rest of the app.
@@ -181,6 +178,9 @@ const htmlContent = computed(
       .email-content :where(img):not(:where([class~='not-prose'], [class~='not-prose'] *)) {
         margin: 0;
       }
+      .email-content[data-image-preview] img[src] {
+        cursor: zoom-in;
+      }
       .email-content :where(blockquote p:first-of-type):not(:where([class~='not-prose'], [class~='not-prose'] *))::before {
         content: none;
       }
@@ -201,6 +201,20 @@ watch(iframeRef, (iframe) => {
 		iframe.onload = () => {
 			const emailContent = iframe.contentWindow?.document.querySelector(".email-content");
 			if (!emailContent) return;
+
+			if (getComputedStyle(iframe).getPropertyValue("--timeline-email-image-preview").trim() === "1") {
+				emailContent.setAttribute("data-image-preview", "");
+			}
+			iframe.contentDocument?.addEventListener("dblclick", (event) => {
+				const images = [...emailContent.querySelectorAll<HTMLImageElement>("img[src]")];
+				const index = images.indexOf(event.target as HTMLImageElement);
+				if (index === -1) return;
+
+				iframe.dispatchEvent(new CustomEvent("timeline:image-preview", {
+					bubbles: true,
+					detail: { images: images.map((image) => image.currentSrc || image.src), index },
+				}));
+			});
 
 			const parent = emailContent.closest("html");
 			if (!parent) return;
@@ -263,6 +277,7 @@ watch(dataTheme, (theme) => {
 <style scoped>
 /* at 0px the stop sits on the edge, so the mask is simply opaque */
 .email-fade {
+	max-height: var(--timeline-email-max-height, 500px);
 	mask-image: linear-gradient(to bottom, #000 calc(100% - var(--fade, 0px)), transparent);
 }
 </style>
