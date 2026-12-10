@@ -656,7 +656,7 @@ def custom_vue_component_names(blocks) -> set[str]:
 
 
 def get_vite_dev_server_port():
-	webserver_port = frappe.conf.get("webserver_port") or 8000
+	webserver_port = frappe.utils.cint(frappe.conf.get("webserver_port")) or 8000
 	port_offset = webserver_port - 8000
 	return 8080 + port_offset
 
