@@ -35,7 +35,7 @@ export default class GridRow {
 				}
 				if (me.grid.allow_on_grid_editing() && me.grid.is_editable()) {
 					// pass
-				} else {
+				} else if (!me.grid.df?.cannot_open_row) {
 					me.toggle_view();
 					return false;
 				}
@@ -331,7 +331,7 @@ export default class GridRow {
 	}
 
 	add_open_form_button() {
-		if (this.doc && !this.grid.df.in_place_edit) {
+		if (this.doc && !this.grid.df.in_place_edit && !this.grid.df.cannot_open_row) {
 			if (!this.open_form_button) {
 				this.open_form_button = $('<div class="col"></div>').appendTo(this.row);
 				this.open_form_button.on("click", () => {
@@ -370,7 +370,7 @@ export default class GridRow {
 	}
 
 	add_column_configure_button() {
-		if (this.grid.df.in_place_edit && !this.frm) return;
+		if ((this.grid.df.in_place_edit || this.grid.df.cannot_open_row) && !this.frm) return;
 		if (this.configure_columns && this.frm) {
 			this.configure_columns_button = $(`
 				<div class="col grid-static-col pointer">
@@ -926,7 +926,7 @@ export default class GridRow {
 		let input_class = this._get_fieldtype_class(df.fieldtype);
 
 		let add_class = "";
-		let add_style = `flex: 1 0 ${width}px; width: ${width}px;`;
+		let add_style = `flex: ${width} 0 ${width}px; width: ${width}px;`;
 		if (df.sticky) {
 			add_class = " sticky-grid-col";
 			add_style += `left: ${this.grid.get_sticky_offset(df.fieldname)}px;`;
@@ -986,7 +986,7 @@ export default class GridRow {
 		let me = this;
 		let add_class = this._get_fieldtype_class(df.fieldtype);
 
-		let add_style = `flex: 1 0 ${width}px; width: ${width}px;`;
+		let add_style = `flex: ${width} 0 ${width}px; width: ${width}px;`;
 		if (df.sticky) {
 			add_class += " sticky-grid-col";
 			add_style += `left: ${this.grid.get_sticky_offset(df.fieldname)}px;`;

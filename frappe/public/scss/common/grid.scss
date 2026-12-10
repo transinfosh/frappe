@@ -280,6 +280,9 @@
 	.col:last-child {
 		border-right: none;
 		min-width: 0;
+	}
+
+	.col:last-child:not(.grid-data-last) {
 		display: flex;
 		justify-content: center;
 		align-items: center;
@@ -885,7 +888,7 @@
 }
 // Last data column grows to fill spare width (widths are inline px from make_column).
 .grid-static-col.grid-data-last {
-	flex-grow: 1 !important;
+	flex-grow: 1;
 }
 
 .form-grid {
@@ -917,6 +920,11 @@
 // Positioning context for the resize handle; scoped to data columns only.
 .grid-heading-row .grid-static-col[data-fieldname]:not(.sticky-grid-col) {
 	position: relative;
+}
+
+// Keep the rightmost resize handle inside the grid when there is no trailing action column.
+.grid-static-col.grid-data-last:last-child .grid-col-resize-handle {
+	inset-inline-end: 0;
 }
 
 .grid-col-resize-handle {
