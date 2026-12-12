@@ -130,6 +130,7 @@ class FrappeAPITestCase(IntegrationTestCase):
 		# the fake request's "localhost" host changes what get_url() returns, restore afterwards
 		with patch.object(frappe.local, "request", None, create=True):
 			set_request(path="/")
+			frappe.local.form_dict = frappe._dict()
 			frappe.local.cookie_manager = CookieManager()
 			frappe.local.login_manager = LoginManager()
 			frappe.local.login_manager.login_as("Administrator")

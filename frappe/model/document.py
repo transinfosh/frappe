@@ -511,13 +511,23 @@ class Document(_DocumentBase):
 				for_update = ""
 				if self.flags.for_update and frappe.db.db_type != "sqlite":
 					for_update = "FOR UPDATE"
+
+				# If autoname is autoincrement, the column type of name is bigint, cannot use default name with "new-doctype-xxx"
+				doc_name = self.name
+				if (
+					self.meta.autoname == "autoincrement"
+					and isinstance(self.name, str)
+					and doc_name.startswith("new-")
+				):
+					doc_name = -1
+
 				# Fast path - use raw SQL to avoid QB/ORM overheads.
 				d = frappe.db.sql(
 					"SELECT * FROM {table_name} WHERE `name` = %s {for_update}".format(
 						table_name=get_table_name(self.doctype, wrap_in_backticks=True),
 						for_update=for_update,
 					),
-					(self.name),
+					(doc_name),
 					as_dict=True,
 				)
 				d = d[0] if d else d
@@ -538,6 +548,13 @@ class Document(_DocumentBase):
 
 			self.init_from_dict(d)
 		self.flags.pop("ignore_children", None)
+
+		# serialize to json if field is json, exclude DocType to avoid circular reference issues
+		if self.doctype != "DocType":
+			for f_name in self.meta._json_fieldnames:
+				val = self.get(f_name)
+				if val is not None and not isinstance(val, str):
+					self.set(f_name, json.dumps(val, separators=(",", ":")))
 
 		self.load_children_from_db()
 
@@ -601,9 +618,28 @@ class Document(_DocumentBase):
 			if children is None:
 				children = []
 
+			# serialize to json if field is json
+			if children:
+				self._serialize_child_json_fields(children, child_doctype)
+
 			self.set(fieldname, children)
 
 		return self
+
+	def _serialize_child_json_fields(self, children, child_doctype):
+		if child_doctype == "DocField":
+			# DocField cannot use frappe.get_meta as it creates circular reference
+			json_fieldnames = ["link_filters"]
+		else:
+			child_doctype_meta = frappe.get_meta(child_doctype)
+			json_fieldnames = child_doctype_meta._json_fieldnames
+
+		if json_fieldnames:
+			for child in children:
+				for f_name in json_fieldnames:
+					val = child.get(f_name)
+					if val is not None and not isinstance(val, str):
+						child[f_name] = json.dumps(val, separators=(",", ":"))
 
 	def _load_child_table_from_db(self, fieldname, child_doctype):
 		for_update = ""
@@ -715,6 +751,7 @@ class Document(_DocumentBase):
 		self.set_docstatus()
 		self.check_permission("create")
 		self.check_if_latest()
+		self.run_method("before_validate_links")
 		self._validate_links()
 		self.run_method("before_insert")
 		self.set_new_name(set_name=set_name, set_child_names=set_child_names)
@@ -741,6 +778,7 @@ class Document(_DocumentBase):
 				d.db_insert()
 
 		self.reset_computed_child_tables()
+		self.update_parent_is_group_if_is_tree()
 		self.run_method("after_insert")
 		self.flags.in_insert = True
 
@@ -829,6 +867,7 @@ class Document(_DocumentBase):
 		self.set_name_in_children()
 
 		self.validate_higher_perm_levels()
+		self.run_method("before_validate_links")
 		self._validate_links()
 		self.run_before_save_methods()
 
@@ -850,6 +889,7 @@ class Document(_DocumentBase):
 
 		self.update_children()
 		self.reset_computed_child_tables()
+		self.update_parent_is_group_if_is_tree()
 		self.run_post_save_methods()
 
 		# clear unsaved flag
@@ -989,6 +1029,8 @@ class Document(_DocumentBase):
 			set_new_name(self)
 
 		if set_child_names:
+			self.set_parent_in_children()
+
 			# set name for children
 			for d in self.get_all_children():
 				set_new_name(d)
@@ -1002,8 +1044,8 @@ class Document(_DocumentBase):
 	def set_title_field(self):
 		"""Set title field based on template"""
 
-		def get_values():
-			values = self.as_dict()
+		def get_values(doc=self):
+			values = doc.as_dict()
 			# format values
 			for key, value in values.items():
 				if value is None:
@@ -1018,6 +1060,21 @@ class Document(_DocumentBase):
 			elif self.is_new() and not self.get(df.fieldname) and df.default:
 				# set default title for new transactions (if default)
 				self.set(df.fieldname, df.default.format(**get_values()))
+
+		# 设置子表的title字段
+		for table_field in self.meta.get_table_fields():
+			table_field_meta = frappe.get_meta(table_field.options)
+			if table_field_meta.title_field == "title":
+				df = table_field_meta.get_field(table_field_meta.title_field)
+				all_rows = self.get(table_field.fieldname)
+				for row in all_rows:
+					if df.options:
+						row.set(df.fieldname, df.options.format(**get_values(row)))
+					elif row.is_new() and not row.get(df.fieldname) and df.default:
+						# set default title for new transactions (if default)
+						row.set(df.fieldname, df.default.format(**get_values(row)))
+					elif table_field_meta.autoname == "autoincrement" and not row.get(df.fieldname):
+						row.set(df.fieldname, f"{row.parent}-{row.idx}")
 
 	def update_single(self, d):
 		"""Updates values for Single type Document in `tabSingles`."""
@@ -1035,6 +1092,15 @@ class Document(_DocumentBase):
 
 		if self.doctype in frappe.db.value_cache:
 			frappe.db.value_cache.pop(self.doctype, None)
+
+	def update_parent_is_group_if_is_tree(self):
+		if not self.meta.get("is_tree"):
+			return
+
+		nsm_parent_field = self.meta.nsm_parent_field or "parent"
+		parent_val = self.get(nsm_parent_field)
+		if parent_val and not frappe.db.get_value(self.meta.name, parent_val, "is_group"):
+			frappe.db.set_value(self.meta.name, parent_val, "is_group", 1)
 
 	def set_user_and_timestamp(self):
 		self._original_modified = self.modified
@@ -2449,12 +2515,17 @@ class Document(_DocumentBase):
 				row_data = dict(row_data)
 				if "name" in row_data:
 					row_name = row_data.pop("name")
-					if not isinstance(row_name, str) or not row_name:
+					if (
+						isinstance(row_name, bool)
+						or not isinstance(row_name, (str, int))
+						or (isinstance(row_name, str) and not row_name)
+					):
 						frappe.throw(
-							_("Child row name in field {0} must be a non-empty string").format(
+							_("Child row name in field {0} must be a non-empty string or integer").format(
 								frappe.bold(key)
 							)
 						)
+					row_name = str(row_name)
 					if row_name in seen_names:
 						frappe.throw(
 							_("Duplicate child row {0} in field {1}").format(
@@ -3995,12 +4066,14 @@ class LazyDocument:
 		return super().get(key, filters, limit, default)
 
 	@override
-	def append(self, key: str, value: D | dict | None = None, position: int = -1) -> D:
+	def append(
+		self, key: str, value: D | dict | None = None, position: int = -1, set_defaults: bool = False
+	) -> D:
 		# Ensure that table descriptor is triggered at least once
 		# key is assumed to be a table fieldname (as expected by Document.append)
 		if key not in self.__dict__:
 			getattr(self, key, None)
-		return super().append(key, value, position)
+		return super().append(key, value, position, set_defaults=set_defaults)
 
 	@override
 	def db_update_all(self):
@@ -4031,6 +4104,8 @@ class LazyChildTable:
 		__dict = doc.__dict__
 		assert fieldname not in __dict, "Descriptor should not override existing values"
 		children = doc._load_child_table_from_db(fieldname, self.doctype) or []
+		if children:
+			doc._serialize_child_json_fields(children, self.doctype)
 		__dict[fieldname] = []
 		# Update __dict__ and convert to Document objects
 		doc.extend(fieldname, children)
