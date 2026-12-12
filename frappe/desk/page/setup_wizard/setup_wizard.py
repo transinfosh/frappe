@@ -340,8 +340,13 @@ def run_setup_success(args):  # nosemgrep
 
 
 def login_as_first_user(args):
-	if args.get("email") and hasattr(frappe.local, "login_manager"):
-		frappe.local.login_manager.login_as(args.get("email"))
+	email = args.get("email")
+	if not email or not hasattr(frappe.local, "login_manager"):
+		return
+
+	user = frappe.db.get_value("User", email, ["user_type", "enabled"], as_dict=True)
+	if user and user.user_type == "System User" and cint(user.enabled):
+		frappe.local.login_manager.login_as(email)
 
 
 def get_stages_hooks(args):  # nosemgrep
@@ -468,7 +473,17 @@ def create_or_update_user(args):  # nosemgrep
 	if " " in first_name:
 		first_name, last_name = first_name.split(" ", 1)
 
-	if user := frappe.db.get_value("User", email, ["first_name", "last_name"], as_dict=True):
+	if user := frappe.db.get_value(
+		"User", email, ["first_name", "last_name", "user_type", "enabled"], as_dict=True
+	):
+		if user.user_type != "System User" or not cint(user.enabled):
+			frappe.throw(
+				_(
+					"User {0} must be an enabled System User to complete setup. Please use a different email address."
+				).format(email),
+				frappe.ValidationError,
+			)
+
 		if user.first_name != first_name or user.last_name != last_name:
 			User = frappe.qb.DocType("User")
 			(
@@ -478,6 +493,14 @@ def create_or_update_user(args):  # nosemgrep
 				.set(User.full_name, args.get("full_name"))
 				.where(User.name == email)
 			).run()
+
+		required_roles = _get_default_roles(only_enabled=True) | {"System Manager"}
+		missing_roles = required_roles.difference(frappe.get_roles(email))
+		if missing_roles:
+			user_doc = frappe.get_doc("User", email)
+			user_doc.append_roles(*sorted(missing_roles))
+			user_doc.flags.no_welcome_mail = True
+			user_doc.save()
 	else:
 		_mute_emails, frappe.flags.mute_emails = frappe.flags.mute_emails, True
 
@@ -541,7 +564,7 @@ def add_all_roles_to(name):
 	user.save()
 
 
-def _get_default_roles() -> set[str]:
+def _get_default_roles(*, only_enabled: bool = False) -> set[str]:
 	skip_roles = {
 		"Administrator",
 		"Customer",
@@ -549,7 +572,8 @@ def _get_default_roles() -> set[str]:
 		"Partner",
 		"Employee",
 	}.union(AUTOMATIC_ROLES)
-	return set(frappe.get_all("Role", pluck="name")) - skip_roles
+	filters = {"disabled": 0} if only_enabled else None
+	return set(frappe.get_all("Role", filters=filters, pluck="name")) - skip_roles
 
 
 def disable_future_access():

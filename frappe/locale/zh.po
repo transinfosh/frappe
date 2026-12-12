@@ -39249,6 +39249,11 @@ msgstr "用户{0}已禁用，请联系系统管理员"
 msgid "User {0} is not permitted to access this document."
 msgstr "用户{0}无权访问此文档"
 
+#: frappe/desk/page/setup_wizard/setup_wizard.py:482
+#, python-brace-format
+msgid "User {0} must be an enabled System User to complete setup. Please use a different email address."
+msgstr "用户 {0} 必须是已启用的系统用户才能完成设置。请使用其他电子邮件地址。"
+
 #. Label of the userinfo_uri (Data) field in DocType 'Connected App'
 #: frappe/integrations/doctype/connected_app/connected_app.json:117
 msgid "Userinfo URI"

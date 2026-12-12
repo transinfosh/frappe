@@ -6,6 +6,7 @@ import frappe
 import frappe.client
 from frappe.desk.page.setup_wizard import setup_wizard
 from frappe.tests import IntegrationTestCase, UnitTestCase, set_user
+from frappe.utils.password import check_password, update_password
 from frappe.utils.synchronization import LockTimeoutError
 
 
@@ -69,6 +70,103 @@ class TestSetupWizardUrl(UnitTestCase):
 		)
 		self.assertEqual(url, "/app/setup-wizard")
 		self.assertTrue(builtin)
+
+
+class TestSetupWizardUser(IntegrationTestCase):
+	def make_user(self, *, system_user=False, enabled=1):
+		user = frappe.new_doc("User")
+		user.email = f"setup-{frappe.generate_hash(length=10)}@example.com"
+		user.first_name = "Original"
+		user.last_name = "Name"
+		user.enabled = enabled
+		if system_user:
+			role = frappe.new_doc("Role")
+			role.role_name = f"Setup Test {frappe.generate_hash(length=8)}"
+			role.desk_access = 1
+			role.insert()
+			user.append_roles(role.name)
+		user.flags.no_welcome_mail = True
+		return user.insert()
+
+	def assert_setup_rejects_user(self, user):
+		password = "Setup-test-original!94"
+		update_password(user.name, password)
+		before = user.user_type, user.enabled, {row.role for row in user.roles}
+
+		with self.assertRaises(frappe.ValidationError):
+			setup_wizard.create_or_update_user(
+				{"email": user.name, "full_name": "Changed Name", "password": "Setup-test-changed!37"}
+			)
+
+		user.reload()
+		self.assertEqual((user.user_type, user.enabled, {row.role for row in user.roles}), before)
+		self.assertEqual(user.full_name, "Original Name")
+		self.assertNotIn("System Manager", {row.role for row in user.roles})
+		self.assertEqual(check_password(user.name, password), user.name)
+
+	def test_setup_rejects_an_existing_website_user(self):
+		user = self.make_user()
+		self.assertEqual(user.user_type, "Website User")
+		self.assert_setup_rejects_user(user)
+
+	def test_setup_rejects_an_existing_disabled_system_user(self):
+		user = self.make_user(system_user=True, enabled=0)
+		self.assertEqual((user.user_type, user.enabled), ("System User", 0))
+		self.assert_setup_rejects_user(user)
+
+	def test_setup_updates_an_existing_system_user_and_adds_missing_roles(self):
+		user = self.make_user(system_user=True)
+		self.assertNotIn("System Manager", {row.role for row in user.roles})
+
+		setup_wizard.create_or_update_user({"email": user.name, "full_name": "Updated Name"})
+
+		user.reload()
+		self.assertEqual(
+			(user.first_name, user.last_name, user.full_name), ("Updated", "Name", "Updated Name")
+		)
+		self.assertEqual((user.user_type, user.enabled), ("System User", 1))
+		self.assertTrue({"System Manager", "Script Manager"}.issubset({row.role for row in user.roles}))
+
+	def test_setup_creates_an_enabled_system_user_for_a_new_email(self):
+		email = f"setup-{frappe.generate_hash(length=10)}@example.com"
+		setup_wizard.create_or_update_user({"email": email, "full_name": "New User"})
+
+		user = frappe.get_doc("User", email)
+		self.assertEqual((user.user_type, user.enabled, user.full_name), ("System User", 1, "New User"))
+		self.assertTrue({"System Manager", "Script Manager"}.issubset({row.role for row in user.roles}))
+
+	def test_setup_skips_saving_a_user_whose_assignable_roles_are_complete(self):
+		email = f"setup-{frappe.generate_hash(length=10)}@example.com"
+		args = {"email": email, "full_name": "Complete User"}
+		setup_wizard.create_or_update_user(args)
+		modified = frappe.db.get_value("User", email, "modified")
+		frappe.get_doc(
+			{
+				"doctype": "Role",
+				"role_name": f"Disabled Setup {frappe.generate_hash(length=8)}",
+				"disabled": 1,
+			}
+		).insert()
+
+		setup_wizard.create_or_update_user(args)
+
+		self.assertEqual(frappe.db.get_value("User", email, "modified"), modified)
+
+	def test_login_accepts_an_enabled_system_user(self):
+		user = self.make_user(system_user=True)
+		login_manager = MagicMock()
+		with patch.object(frappe.local, "login_manager", login_manager, create=True):
+			setup_wizard.login_as_first_user({"email": user.name})
+		login_manager.login_as.assert_called_once_with(user.name)
+
+	def test_login_skips_website_and_disabled_system_users(self):
+		users = (self.make_user(), self.make_user(system_user=True, enabled=0))
+		for user in users:
+			with self.subTest(user_type=user.user_type):
+				login_manager = MagicMock()
+				with patch.object(frappe.local, "login_manager", login_manager, create=True):
+					setup_wizard.login_as_first_user({"email": user.name})
+				login_manager.login_as.assert_not_called()
 
 
 class TestCompleteAppSetup(IntegrationTestCase):
