@@ -51,7 +51,8 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		this.virtualization_threshold = 2000; // row count at which we switch to virtual mode
 		this.virtualization_row_buffer = 20; // used to extend the window above/below viewport (desktop)
 		this.virtualization_row_height = 44; // desktop height guess until we measure a real row
-		// Selected row names — needed in virtual mode because off-screen rows are not in the DOM.
+		// Store names as strings, matching checkbox attributes even for autoincrement doctypes.
+		// Needed in virtual mode because off-screen rows are not in the DOM.
 		this.checked_docnames = new Set();
 		this.virtualization_state = {
 			enabled: false, // when true, scroll handler calls render_virtual_rows
@@ -487,7 +488,9 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 
 	set_primary_action() {
 		if (this.can_create && !frappe.boot.read_only) {
-			const doctype_name = __(frappe.router.doctype_layout) || __(this.doctype);
+			const doctype_name =
+				__(frappe.router.doctype_layout) ||
+				frappe.model.get_translated_doctype_title(this.meta);
 			const add_button_label = __("Add {0}", [doctype_name], "Primary action in list view");
 			const primary_action = () => {
 				if (this.settings.primary_action) {
@@ -902,20 +905,21 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 	}
 
 	get_no_result_message() {
+		const doctype_title = frappe.model.get_translated_doctype_title(this.meta);
 		let filters = this.filter_area && this.filter_area.get();
 
 		let has_filters_set = filters && filters.length;
 
 		let title = has_filters_set
-			? __("No {0} found", [__(this.doctype)])
-			: __("No {0} created", [__(this.doctype)]);
+			? __("No {0} found", [doctype_title])
+			: __("No {0} created", [doctype_title]);
 
 		let description = has_filters_set
 			? __("Clear the filters to see all records.")
 			: this.meta.description
 			? __(this.meta.description)
 			: this.can_create
-			? __("Create your first {0} to get started.", [__(this.doctype)])
+			? __("Create your first {0} to get started.", [doctype_title])
 			: __("Nothing has been added yet.");
 
 		const actions = [];
@@ -1363,7 +1367,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			return;
 		}
 
-		const valid_names = new Set(this.data.map((doc) => doc.name));
+		const valid_names = new Set(this.data.map((doc) => cstr(doc.name)));
 		for (const name of this.checked_docnames) {
 			if (!valid_names.has(name)) {
 				this.checked_docnames.delete(name);
@@ -1389,7 +1393,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 	find_checkbox_by_docname(docname) {
 		// DOM lookup helper used by shift-select and test assertions.
 		return this.$result.find(".list-row-checkbox").filter((_, el) => {
-			return this.get_checkbox_docname($(el)) === docname;
+			return this.get_checkbox_docname($(el)) === cstr(docname);
 		});
 	}
 
@@ -1413,7 +1417,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 	 */
 	set_select_all_checked(checked) {
 		if (checked) {
-			this.data.forEach((doc) => this.checked_docnames.add(doc.name));
+			this.data.forEach((doc) => this.checked_docnames.add(cstr(doc.name)));
 			return;
 		}
 
@@ -1753,7 +1757,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			} else if (df.fieldtype === "Select") {
 				html = _value
 					? frappe.ui.badge.html({
-							label: __(value_display),
+							label: frappe.utils.get_select_option_label(value_display, df),
 							theme: frappe.utils.guess_colour(value_display),
 							css_class: `${filterable} ellipsis`.trim(),
 							attrs: {
@@ -2550,15 +2554,15 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			if (e.shiftKey && this.$checkbox_cursor && !$target.is(this.$checkbox_cursor)) {
 				const name_1 = this.get_checkbox_docname(this.$checkbox_cursor);
 				const name_2 = this.get_checkbox_docname($target);
-				const index_1 = this.data.findIndex((d) => d.name === name_1);
-				const index_2 = this.data.findIndex((d) => d.name === name_2);
+				const index_1 = this.data.findIndex((d) => cstr(d.name) === name_1);
+				const index_2 = this.data.findIndex((d) => cstr(d.name) === name_2);
 				let [min_index, max_index] = [index_1, index_2];
 
 				if (min_index > max_index) {
 					[min_index, max_index] = [max_index, min_index];
 				}
 
-				let docnames = this.data.slice(min_index + 1, max_index).map((d) => d.name);
+				let docnames = this.data.slice(min_index + 1, max_index).map((d) => cstr(d.name));
 				docnames.forEach((name) => this.checked_docnames.add(name));
 				docnames.forEach((name) => {
 					this.find_checkbox_by_docname(name).prop("checked", true);
@@ -2754,7 +2758,8 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 	}
 
 	remove_list_items(names) {
-		for (let name of names) {
+		for (const docname of names) {
+			const name = cstr(docname);
 			this.checked_docnames.delete(name);
 			this.$result
 				.find(`.list-row-checkbox[data-name='${name.replace(/'/g, "\\'")}']`)
@@ -2812,7 +2817,9 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 
 		if (only_docnames) return docnames;
 
-		return this.data.filter((d) => this.checked_docnames.has(d.name));
+		return this.data.filter(
+			(d) => this.checked_docnames.has(d.name) || this.checked_docnames.has(cstr(d.name))
+		);
 	}
 
 	clear_checked_items() {
@@ -3015,7 +3022,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		if (!this.meta.is_virtual) fields = fields.concat(default_fields_dict);
 
 		group_by_fields.push({
-			label: __(this.doctype),
+			label: frappe.model.get_translated_doctype_title(this.meta),
 			fieldname: "group_by_fields",
 			fieldtype: "MultiCheck",
 			columns: 2,
