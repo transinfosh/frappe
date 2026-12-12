@@ -47,10 +47,11 @@ export default class GridRowForm {
 						${__("Editing Row")} #<span class="grid-form-row-index"></span></span>
 					<span class="row-actions">
 						${frappe.ui.button.html({
-							icon: "chevron-down",
-							title: __("Collapse"),
+							icon: "x",
+							title: __("Close"),
 							css_class: "pull-right grid-collapse-row",
 						})}
+						<span class="row-edit-actions pull-right">
 						${frappe.ui.button.html({
 							label: __("Move"),
 							css_class: "pull-right grid-move-row hidden-xs",
@@ -73,18 +74,41 @@ export default class GridRowForm {
 							theme: "red",
 							css_class: "pull-right grid-delete-row",
 						})}
+						</span>
 					</span>
 				</div>
 			</div>
 			<div class="grid-form-body">
 				<div class="form-area"></div>
-				<div class="grid-footer-toolbar hidden-xs flex justify-between">
-					<div class="grid-shortcuts">
-						<span> ${frappe.utils.icon("keyboard", "md")} </span>
-						<span class="text-medium"> ${__("Shortcuts")}: </span>
-						<kbd>${__("Ctrl + Up")}</kbd> . <kbd>${__("Ctrl + Down")}</kbd> . <kbd>${__("ESC")}</kbd>
-					</div>
+			</div>
+			<div class="grid-footer-toolbar hidden-xs flex justify-between">
+				<div class="grid-shortcuts">
+					<span> ${frappe.utils.icon("keyboard", "md")} </span>
+					<span class="text-medium"> ${__("Shortcuts")}: </span>
+					<kbd>${__("Ctrl + Up")}</kbd> . <kbd>${__("Ctrl + Down")}</kbd> . <kbd>${__("ESC")}</kbd>
 				</div>
+				<span class="row-actions">
+					${frappe.ui.button.html({
+						icon: "chevrons-down",
+						title: __("Last Row"),
+						css_class: "pull-right grid-last-row",
+					})}
+					${frappe.ui.button.html({
+						icon: "chevron-down",
+						title: __("Next Row"),
+						css_class: "pull-right grid-next-row",
+					})}
+					${frappe.ui.button.html({
+						icon: "chevron-up",
+						title: __("Previous Row"),
+						css_class: "pull-right grid-prev-row",
+					})}
+					${frappe.ui.button.html({
+						icon: "chevrons-up",
+						title: __("First Row"),
+						css_class: "pull-right grid-first-row",
+					})}
+				</span>
 			</div>`;
 
 			$(template).appendTo(this.wrapper);
@@ -95,6 +119,10 @@ export default class GridRowForm {
 	}
 	set_form_events() {
 		var me = this;
+		this.wrapper.find(".grid-collapse-row").on("click", function () {
+			me.row.toggle_view();
+			return false;
+		});
 		this.wrapper.find(".grid-delete-row").on("click", function () {
 			me.row.remove();
 			return false;
@@ -115,13 +143,56 @@ export default class GridRowForm {
 			me.row.move();
 			return false;
 		});
-		this.wrapper.find(".grid-form-heading, .grid-footer-toolbar").on("click", function () {
-			me.row.toggle_view();
+		this.wrapper.find(".grid-first-row").on("click", function () {
+			if (me.row.doc.idx == 1) {
+				frappe.show_alert(__("This is the first row"));
+				return false;
+			}
+
+			me.row.toggle_view(false, function () {
+				me.row.open_row_at_index(0);
+			});
+			return false;
+		});
+		this.wrapper.find(".grid-prev-row").on("click", function () {
+			if (me.row.doc.idx == 1) {
+				frappe.show_alert(__("This is the first row"));
+				return false;
+			}
+
+			if (me.row?.has_prev()) {
+				me.row.toggle_view(false, function () {
+					me.row.open_prev();
+				});
+			}
+			return false;
+		});
+		this.wrapper.find(".grid-next-row").on("click", function () {
+			if (me.row.doc.idx == me.row.grid.grid_rows.length) {
+				frappe.show_alert(__("This is the last row"));
+				return false;
+			}
+
+			if (me.row?.has_next()) {
+				me.row.toggle_view(false, function () {
+					me.row.open_next();
+				});
+			}
+			return false;
+		});
+		this.wrapper.find(".grid-last-row").on("click", function () {
+			if (me.row.doc.idx == me.row.grid.grid_rows.length) {
+				frappe.show_alert(__("This is the last row"));
+				return false;
+			}
+			me.row.toggle_view(false, function () {
+				me.row.open_row_at_index(me.row.grid.grid_rows.length - 1);
+			});
 			return false;
 		});
 	}
 	toggle_add_delete_button_display($parent) {
-		$parent.find(".row-actions").toggle(this.row.grid.is_editable());
+		$parent.find(".row-edit-actions").toggle(this.row.grid.is_editable());
 	}
 	refresh_field(fieldname) {
 		const field = this.fields_dict[fieldname];

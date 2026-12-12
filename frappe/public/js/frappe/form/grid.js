@@ -3,6 +3,7 @@
 
 import GridRow from "./grid_row";
 import GridPagination from "./grid_pagination";
+import { get_fit_column_widths } from "./grid_column_width";
 
 // Static pixel column widths; legacy map migrates old 1-12 `columns`/`colsize`.
 export const GRID_MIN_COLUMN_WIDTH = 60;
@@ -76,6 +77,7 @@ export default class Grid {
 		this.is_grid = true;
 		this.debounced_refresh = this.refresh.bind(this);
 		this.debounced_refresh = frappe.utils.debounce(this.debounced_refresh, 100);
+		this.show_selected_rows_only = false;
 	}
 
 	get perm() {
@@ -383,8 +385,11 @@ export default class Grid {
 		tasks.push(() => {
 			if (dirty) {
 				this.refresh();
-				this.frm &&
+				if (this.frm) {
 					this.frm.script_manager.trigger(this.df.fieldname + "_delete", this.doctype);
+				} else {
+					this.df.on_delete_row && this.df.on_delete_row(selected_children);
+				}
 			}
 		});
 
@@ -602,13 +607,12 @@ export default class Grid {
 		let columns = this.visible_columns.map((col) => {
 			let df = col[0];
 			if (df.fieldname === fieldname) {
-				df.width = width;
-				// setup_columns renders from col[1]; keep it in sync for new rows.
+				// Keep layout in col[1], leaving DocField defaults and live properties intact.
 				col[1] = width;
 			}
 			return {
 				fieldname: df.fieldname,
-				width: this.get_column_width(df),
+				width: col[1],
 				sticky: df.sticky ? 1 : 0,
 			};
 		});
@@ -673,7 +677,7 @@ export default class Grid {
 			this.display_status = this.control.get_status();
 		} else {
 			// not in form
-			this.display_status = "Write";
+			this.display_status = this.df.read_only ? "Read" : "Write";
 		}
 
 		if (this.display_status === "None") return;
@@ -960,6 +964,9 @@ export default class Grid {
 				? this.frm.doc[this.df.fieldname] || []
 				: this.df.data || this.get_modal_data();
 		}
+		if (this.show_selected_rows_only && data && data.length) {
+			data = data.filter((row) => row.__checked);
+		}
 		return data;
 	}
 
@@ -1182,19 +1189,20 @@ export default class Grid {
 	add_new_row(idx, callback, show, copy_doc, go_to_last_page = false, go_to_first_page = false) {
 		let cannot_add_rows = this.cannot_add_rows || (this.df && this.df.cannot_add_rows);
 		if (this.is_editable() && !cannot_add_rows) {
+			let d;
 			if (go_to_last_page) {
 				this.grid_pagination.go_to_last_page_to_add_row();
 			} else if (go_to_first_page) {
 				this.grid_pagination.go_to_page(1);
 			}
 
+			if (this.df.cannot_add_rows) {
+				//if cannot add rows, do not add new row
+				return;
+			}
+
 			if (this.frm) {
-				var d = frappe.model.add_child(
-					this.frm.doc,
-					this.df.options,
-					this.df.fieldname,
-					idx
-				);
+				d = frappe.model.add_child(this.frm.doc, this.df.options, this.df.fieldname, idx);
 				if (copy_doc) {
 					d = this.duplicate_row(d, copy_doc);
 				}
@@ -1215,6 +1223,7 @@ export default class Grid {
 
 				const row_idx = this.df.data.length + 1;
 				this.df.data.push({ idx: row_idx, __islocal: true, ...defaults });
+				d = this.df.data[this.df.data.length - 1];
 				this.df.on_add_row && this.df.on_add_row(row_idx);
 				this.refresh();
 			}
@@ -1494,6 +1503,10 @@ export default class Grid {
 			// get docfield if from fieldname
 			let df = use_user_columns ? _df : this.fields_map[_df.fieldname];
 
+			if (this.editable_fields && this.editable_fields.length > 0) {
+				df = Object.assign(df, _df);
+			}
+
 			if (
 				df &&
 				!df.hidden &&
@@ -1544,6 +1557,10 @@ export default class Grid {
 		return this.clamp_column_width(width);
 	}
 
+	get_fit_column_widths(fieldnames) {
+		return get_fit_column_widths(this, fieldnames);
+	}
+
 	get_sticky_offset(fieldname) {
 		return this.sticky_offsets[fieldname] ?? 71;
 	}
@@ -1560,11 +1577,14 @@ export default class Grid {
 						frappe.meta.get_docfield(this.doctype, row.fieldname);
 
 					if (column) {
-						column.in_list_view = 1;
-						// migrate legacy `columns` (1-12) to px
-						column.width = cint(row.width) || LEGACY_COLSIZE_TO_PX[row.columns];
-						column.sticky = row.sticky;
-						return column;
+						// User layout must not overwrite the DocField defaults used by Reset.
+						return {
+							...column,
+							in_list_view: 1,
+							// migrate legacy `columns` (1-12) to px
+							width: cint(row.width) || LEGACY_COLSIZE_TO_PX[row.columns],
+							sticky: row.sticky,
+						};
 					}
 				})
 				.filter(Boolean);
@@ -1644,7 +1664,7 @@ export default class Grid {
 		if (!$btn) {
 			$btn = frappe.ui
 				.button({ label: __(label), size: "sm", css_class: "btn-custom" })
-				.prependTo($wrapper)
+				.appendTo($wrapper)
 				.on("click", click);
 			this.custom_buttons[label] = $btn;
 		} else {
@@ -1673,6 +1693,11 @@ export default class Grid {
 			} else {
 				throw `field ${fieldname} not found`;
 			}
+
+			let doc_field = row?.user_defined_fields?.find((d) => d.fieldname === fieldname);
+			if (doc_field) {
+				doc_field[property] = value;
+			}
 		}
 
 		// update the parent too (for new rows)
@@ -1680,7 +1705,7 @@ export default class Grid {
 
 		if (this.user_defined_columns && this.user_defined_columns.length > 0) {
 			let field = this.user_defined_columns.find((d) => d.fieldname === fieldname);
-			if (field && Object.keys(field).includes(property)) {
+			if (field) {
 				field[property] = value;
 			}
 		}
@@ -1696,5 +1721,14 @@ export default class Grid {
 			}
 		}
 		return current_row;
+	}
+
+	toggle_show_selected_rows_only(show_selected_rows_only) {
+		if (show_selected_rows_only === true || show_selected_rows_only === false) {
+			this.show_selected_rows_only = show_selected_rows_only;
+		} else {
+			this.show_selected_rows_only = !this.show_selected_rows_only;
+		}
+		this.refresh();
 	}
 }
