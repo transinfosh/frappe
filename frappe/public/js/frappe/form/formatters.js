@@ -56,9 +56,8 @@ frappe.form.formatters = {
 		return frappe.form.formatters.Select(value, df);
 	},
 	Select: function (value, df) {
-		if (Array.isArray(df?.options) && !is_null(value)) {
-			const option = df.options.find((o) => o?.label && cstr(o.value) === cstr(value));
-			if (option) value = option.label;
+		if (!is_null(value)) {
+			value = frappe.utils.get_select_option_label(value, df, false);
 		}
 		return __(frappe.form.formatters["Data"](value, df), null, df?.parent);
 	},
