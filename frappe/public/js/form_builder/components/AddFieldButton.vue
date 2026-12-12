@@ -19,6 +19,7 @@
 						:placeholder="
 							store.is_web_form ? __('Search fields...') : __('Search fieldtypes...')
 						"
+						:translate_labels="false"
 					/>
 				</div>
 			</div>

@@ -44800,3 +44800,14 @@ msgstr "PATH中未找到{}！执行备份需要此组件"
 msgid "← Back to upload files"
 msgstr "返回上传文件"
 
+#: frappe/public/js/frappe/form/toolbar.js
+msgid "New ID"
+msgstr "新 ID"
+
+#: frappe/rate_limiter.py:152
+msgid "Either key or IP flag is required."
+msgstr "需提供密钥或IP标识。"
+
+#: frappe/public/js/frappe/views/reports/query_report.js:2468
+msgid "This is a background report. Please set the appropriate filters and then generate a new one."
+msgstr "此为后台报表，请设置适当筛选条件后重新生成"

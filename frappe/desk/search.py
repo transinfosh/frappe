@@ -216,7 +216,7 @@ def search_widget(
 				ignore_user_permissions=ignore_user_permissions,
 				link_fieldname=link_fieldname,
 			)
-		except (frappe.PermissionError, frappe.AppNotInstalledError, ImportError):
+		except frappe.PermissionError, frappe.AppNotInstalledError, ImportError:
 			if frappe.local.conf.developer_mode:
 				raise
 			else:
@@ -273,7 +273,10 @@ def search_widget(
 
 		for f in search_fields:
 			fmeta = meta.get_field(f.strip())
-			if not meta.translated_doctype and (f == "name" or (fmeta and fmeta.fieldtype in field_types)):
+			if f == "name" and meta.autoname == "autoincrement":
+				if txt and txt.isdigit():
+					or_filters.append([doctype, f.strip(), "=", int(txt)])
+			elif not meta.translated_doctype and (f == "name" or (fmeta and fmeta.fieldtype in field_types)):
 				or_filters.append([doctype, f.strip(), "like", f"%{txt}%"])
 
 	if not include_disabled:
@@ -304,8 +307,11 @@ def search_widget(
 
 	if add_relevance:
 		_txt = frappe.db.escape((txt or "").replace("%", "").replace("@", ""))
+		# For MariaDB, cast bigint fields to string is CAST(name as CHAR), for Postgres/SQLite, use CAST(name as VARCHAR).
+		_string_type = '"CHAR"' if frappe.db.db_type == "mariadb" else '"VARCHAR"'
+		_name_field = "name" if meta.autoname != "autoincrement" else {"CAST": ["name", _string_type]}
 		# locate returns 0 if string is not found, convert 0 to null and then sort null to end in order by
-		_relevance_expr = {"DIV": [1, {"NULLIF": [{"LOCATE": [_txt, "name"]}, 0]}]}
+		_relevance_expr = {"DIV": [1, {"NULLIF": [{"LOCATE": [_txt, _name_field]}, 0]}]}
 
 		# For MariaDB, wrap in IFNULL for sorting to push nulls to end
 		_relevance = {"IFNULL": [_relevance_expr, -9999], "as": "_relevance"}
@@ -362,14 +368,20 @@ def validate_ignore_user_permissions(form_doctype: str, link_fieldname: str, lin
 	def _throw(message):
 		frappe.throw(message, title=_('Error validating "Ignore User Permissions"'))
 
+	def enforces_user_permissions(field):
+		return field.fieldname in enforced_fields.get(field.parent, ())
+
 	def can_search(*fields):
-		# a read-only or hidden field has no search box, so only a crafted request names it
-		return not any(field.read_only or field.hidden for field in fields)
+		return not any(
+			field.read_only or field.hidden or enforces_user_permissions(field) for field in fields
+		)
 
 	if not can_fill_form(form_doctype):
 		return False
 
 	meta = frappe.get_meta(form_doctype)
+	# A field can be exempt from checking the enclosing record without relaxing its lookup.
+	enforced_fields = frappe.get_hooks("enforce_link_search_user_permissions", {})
 	matched_child_field = None
 	locked_child_field = False
 	for table_field in meta.get_table_fields():
@@ -436,6 +448,9 @@ def validate_ignore_user_permissions(form_doctype: str, link_fieldname: str, lin
 					"Table MultiSelect requires a table with at least one Link field, but none was found in {0}"
 				).format(bold(_(link_field.options)))
 			)
+
+		if enforces_user_permissions(child_link_field):
+			return False
 
 		found_doctype = child_link_field.options
 		if not ignore_user_permissions:
@@ -517,15 +532,17 @@ def build_for_autosuggest(res: list[tuple], doctype: str) -> list[LinkSearchResu
 				# remove redundant title ("label") value
 				del item[2]
 
-			autosuggest_row = {"value": item[0], "description": to_string(item[1:])}
+			value = cstr(item[0]) if meta.autoname == "autoincrement" else item[0]
+			autosuggest_row = {"value": value, "description": to_string(item[1:])}
 			if label:
 				autosuggest_row["label"] = label
 
 			results.append(autosuggest_row)
 	else:
 		for item in res:
-			label = _(item[0]) if meta.translated_doctype else item[0]
-			results.append({"value": item[0], "description": to_string(item[1:]), "label": label})
+			value = cstr(item[0]) if meta.autoname == "autoincrement" else item[0]
+			label = _(value) if meta.translated_doctype else value
+			results.append({"value": value, "description": to_string(item[1:]), "label": label})
 
 	return results
 
@@ -539,7 +556,7 @@ def scrub_custom_query(query, key, txt):
 
 
 def relevance_sorter(key, query, as_dict):
-	name = cstr(key.name if as_dict else key[0])
+	name = cstr(key._relevance or key.name if as_dict else key[0])
 	value = _(name)
 	return (not any(text.casefold().startswith(query.casefold()) for text in (name, value)), value)
 
@@ -670,6 +687,10 @@ def _normalize_awesomebar_result(item) -> dict | None:
 
 @frappe.whitelist()
 def get_link_title(doctype: str, docname: str | int):
+	docname = cstr(docname).strip()
+	if docname.lower() in {"", "null", "undefined"}:
+		return None
+
 	meta = frappe.get_meta(doctype)
 
 	if meta.show_title_field_in_link:
