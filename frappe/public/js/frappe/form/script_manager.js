@@ -3,6 +3,17 @@
 
 frappe.provide("frappe.ui.form.handlers");
 
+const form_scripts = new Map();
+let registering_script;
+
+function remove_script_handlers(script) {
+	for (const { doctype, fieldname, dispatch } of script.handlers) {
+		const handlers = frappe.ui.form.get_event_handler_list(doctype, fieldname);
+		const index = handlers.indexOf(dispatch);
+		if (index !== -1) handlers.splice(index, 1);
+	}
+}
+
 window.extend_cscript = (cscript, controller_object) => {
 	$.extend(cscript, controller_object);
 	if (cscript && controller_object) {
@@ -34,7 +45,29 @@ frappe.ui.form.on = frappe.ui.form.on_change = function (doctype, fieldname, han
 			}
 		};
 
-		handler_list.push(_handler);
+		const script = registering_script;
+		if (script) {
+			// The script still initializes each Form. Share its event slot while
+			// retaining the handler closure created for each individual instance.
+			const key = JSON.stringify([doctype, fieldname, handler.toString()]);
+			const occurrence = script.occurrences.get(key) || 0;
+			script.occurrences.set(key, occurrence + 1);
+			const slots = script.slots.get(key) || [];
+			let registration = slots[occurrence];
+			if (!registration) {
+				const instances = new WeakMap();
+				const dispatch = (frm, ...args) =>
+					(instances.get(frm) || _handler)(frm, ...args);
+				registration = { doctype, fieldname, dispatch, instances };
+				slots.push(registration);
+				script.slots.set(key, slots);
+				script.handlers.push(registration);
+			}
+			registration.instances.set(script.frm, _handler);
+			if (!handler_list.includes(registration.dispatch)) handler_list.push(registration.dispatch);
+		} else {
+			handler_list.push(_handler);
+		}
 
 		// add last handler to events so it can be called as
 		// frm.events.handler(frm)
@@ -187,13 +220,12 @@ frappe.ui.form.ScriptManager = class ScriptManager {
 			client_script += `\n${this.frm.doctype_layout.client_script}`;
 		}
 
-		if (client_script) {
-			new Function(client_script)();
-		}
+		const script_key = this.frm.doctype_layout ? `layout:${this.frm.doctype_layout.name}` : "standard";
+		this.evaluate_script(script_key, client_script);
 
-		if (!this.frm.doctype_layout && doctype.__custom_js) {
+		if (!this.frm.doctype_layout) {
 			try {
-				new Function(doctype.__custom_js)();
+				this.evaluate_script("client_script", doctype.__custom_js);
 			} catch (e) {
 				frappe.msgprint({
 					title: __("Error in Client Script"),
@@ -257,6 +289,36 @@ frappe.ui.form.ScriptManager = class ScriptManager {
 		doctype.__css && frappe.dom.set_style(doctype.__css);
 
 		this.trigger("setup");
+	}
+
+	evaluate_script(key, source) {
+		const { frm } = this;
+		let definition = form_scripts.get(frm.doctype);
+		if (definition?.meta !== frm.meta) {
+			for (const script of definition?.scripts.values() || []) remove_script_handlers(script);
+			definition = { meta: frm.meta, scripts: new Map() };
+			form_scripts.set(frm.doctype, definition);
+		}
+		let script = definition.scripts.get(key);
+		if (!source) {
+			if (script) {
+				remove_script_handlers(script);
+				definition.scripts.delete(key);
+			}
+			return;
+		}
+		if (script?.source !== source) {
+			if (script) remove_script_handlers(script);
+			script = { source, slots: new Map(), handlers: [] };
+			definition.scripts.set(key, script);
+		}
+		const previous = registering_script;
+		registering_script = { ...script, frm, occurrences: new Map() };
+		try {
+			new Function(source)();
+		} finally {
+			registering_script = previous;
+		}
 	}
 
 	log_error(caller, e) {

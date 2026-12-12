@@ -114,7 +114,7 @@
  "icon": "workflow",
  "idx": 1,
  "links": [],
- "modified": "2024-03-23 16:04:04.849665",
+ "modified": "2026-04-29 21:33:17.959160",
  "modified_by": "Administrator",
  "module": "Workflow",
  "name": "Workflow",
@@ -137,5 +137,6 @@
  "sort_field": "creation",
  "sort_order": "DESC",
  "states": [],
+ "title": "Workflow",
  "track_changes": 1
 }
