@@ -164,6 +164,32 @@ def get_user_info():
 	}
 
 
+@frappe.whitelist(allow_guest=True)  # nosemgrep
+def authenticate_socket(auth=None):
+	"""Validate custom Socket.IO handshake credentials via `realtime_socket_auth` hooks."""
+	trusted_secret = get_socketio_secret()
+	provided_secret = frappe.get_request_header("X-Frappe-Socket-Secret")
+	if not provided_secret or not hmac.compare_digest(trusted_secret.encode(), provided_secret.encode()):
+		return {"authenticated": False}
+
+	if isinstance(auth, str):
+		auth = frappe.parse_json(auth)
+	if not isinstance(auth, dict) or not auth:
+		return {"authenticated": False}
+
+	for method in frappe.get_hooks("realtime_socket_auth"):
+		result = frappe.call(method, auth=auth)
+		if isinstance(result, dict) and result.get("authenticated") is True:
+			return {
+				"authenticated": True,
+				"user": result.get("user") or "Guest",
+				"user_type": result.get("user_type") or "Guest",
+				"installed_apps": result.get("installed_apps") or frappe.get_installed_apps(),
+			}
+
+	return {"authenticated": False}
+
+
 def get_doctype_room(doctype):
 	return f"doctype:{doctype}"
 
