@@ -274,10 +274,13 @@ def search_widget(
 		for f in search_fields:
 			fmeta = meta.get_field(f.strip())
 			if f == "name" and meta.autoname == "autoincrement":
-				if txt and txt.isdigit():
+				if txt and txt.isascii() and txt.isdigit():
 					or_filters.append([doctype, f.strip(), "=", int(txt)])
 			elif not meta.translated_doctype and (f == "name" or (fmeta and fmeta.fieldtype in field_types)):
 				or_filters.append([doctype, f.strip(), "like", f"%{txt}%"])
+
+		if meta.autoname == "autoincrement" and not or_filters:
+			or_filters.append([doctype, "name", "=", 0])
 
 	if not include_disabled:
 		if meta.get("fields", {"fieldname": "enabled", "fieldtype": "Check"}):

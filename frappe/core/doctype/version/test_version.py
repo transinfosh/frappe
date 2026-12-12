@@ -2,10 +2,13 @@
 # License: MIT. See LICENSE
 import copy
 
+from unittest.mock import Mock, patch
+
 import frappe
 from frappe.core.doctype.version.version import (
 	_as_string,
 	_generate_html_diff,
+	_parse_autoincrement_link_value,
 	_should_generate_html_diff,
 	get_diff,
 )
@@ -69,6 +72,88 @@ class TestHTMLDiff(UnitTestCase):
 		self.assertEqual(_as_string(None), "")
 		self.assertEqual(_as_string(""), "")
 		self.assertEqual(_as_string(0), "0")
+
+	def test_parse_autoincrement_link_value(self):
+		self.assertIsNone(_parse_autoincrement_link_value(None))
+		self.assertIsNone(_parse_autoincrement_link_value(""))
+		self.assertIsNone(_parse_autoincrement_link_value("invalid"))
+		self.assertEqual(_parse_autoincrement_link_value("123"), 123)
+		self.assertEqual(_parse_autoincrement_link_value(456), 456)
+
+	def test_get_diff_autoincrement_link_handles_none_and_strings(self):
+		df = frappe._dict(fieldname="target", fieldtype="Link", options="Auto Target")
+		parent_meta = Mock(fields=[df])
+		parent_meta.get_field.return_value = df
+		parent_meta.get_table_fields.return_value = []
+		link_meta = Mock(show_title_field_in_link=1, autoname="autoincrement")
+		link_meta.get_title_field.return_value = "title"
+
+		old_doc = frappe._dict(
+			doctype="Parent Doc",
+			name="P-1",
+			docstatus=0,
+			target=None,
+			flags=frappe._dict(),
+			meta=parent_meta,
+			get_formatted=lambda fn: None,
+		)
+		new_doc = frappe._dict(
+			doctype="Parent Doc",
+			name="P-1",
+			docstatus=0,
+			target="123",
+			flags=frappe._dict(),
+			meta=parent_meta,
+			get_formatted=lambda fn: "123",
+		)
+
+		with (
+			patch.object(
+				frappe, "get_meta", side_effect=lambda dt: parent_meta if dt == "Parent Doc" else link_meta
+			),
+			patch.object(frappe.db, "get_values", return_value=[(123, "Target 123")]) as get_values,
+		):
+			diff = get_diff(old_doc, new_doc)
+
+		self.assertEqual(diff.changed, [("target", "", "Target 123")])
+		get_values.assert_called_once_with("Auto Target", {"name": ("in", [123])}, ["name", "title"])
+
+	def test_get_diff_autoincrement_link_equal_normalized_values(self):
+		df = frappe._dict(fieldname="target", fieldtype="Link", options="Auto Target")
+		parent_meta = Mock(fields=[df])
+		parent_meta.get_field.return_value = df
+		parent_meta.get_table_fields.return_value = []
+		link_meta = Mock(show_title_field_in_link=1, autoname="autoincrement")
+		link_meta.get_title_field.return_value = "title"
+
+		old_doc = frappe._dict(
+			doctype="Parent Doc",
+			name="P-1",
+			docstatus=0,
+			target="0123",
+			flags=frappe._dict(),
+			meta=parent_meta,
+			get_formatted=lambda fn: "0123",
+		)
+		new_doc = frappe._dict(
+			doctype="Parent Doc",
+			name="P-1",
+			docstatus=0,
+			target="123",
+			flags=frappe._dict(),
+			meta=parent_meta,
+			get_formatted=lambda fn: "123",
+		)
+
+		with (
+			patch.object(
+				frappe, "get_meta", side_effect=lambda dt: parent_meta if dt == "Parent Doc" else link_meta
+			),
+			patch.object(frappe.db, "get_values", return_value=[(123, "Target 123")]),
+		):
+			diff = get_diff(old_doc, new_doc)
+
+		self.assertEqual(diff.changed, [("target", "Target 123", "Target 123")])
 
 
 class TestVersion(IntegrationTestCase):

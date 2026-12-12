@@ -1233,6 +1233,24 @@ class TestSearch(IntegrationTestCase):
 
 			self.assertEqual(awesomebar_search("unrelated"), [])
 
+	def test_autoincrement_name_only_search_rejects_non_ascii_digits(self):
+		dt = "Test Autoinc Name Search"
+		if frappe.db.exists("DocType", dt):
+			frappe.delete_doc("DocType", dt, force=True)
+
+		new_doctype(
+			name=dt,
+			autoname="autoincrement",
+			fields=[{"fieldname": "note", "label": "Note", "fieldtype": "Data"}],
+			permissions=[{"role": "System Manager", "read": 1, "write": 1, "create": 1}],
+		).insert()
+		self.addCleanup(lambda: frappe.delete_doc("DocType", dt, force=True, ignore_missing=True))
+
+		doc = frappe.get_doc({"doctype": dt, "note": "sample"}).insert()
+		self.assertEqual([r["value"] for r in search_link(dt, str(doc.name))], [str(doc.name)])
+		self.assertEqual(search_link(dt, "abc"), [])
+		self.assertEqual(search_link(dt, "²"), [])
+
 
 def _awesomebar_help(txt):
 	query = txt.lower()

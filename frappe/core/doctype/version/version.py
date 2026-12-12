@@ -195,21 +195,24 @@ def get_diff(old, new, for_child=False, compare_cancelled=False):
 							(title_field := link_meta.get_title_field()) != "name"
 						):
 							if link_meta.autoname == "autoincrement":
-								try:
-									old_value = int(old_value)
-								except ValueError:
-									old_value = 0
+								old_value = _parse_autoincrement_link_value(old_value)
+								new_value = _parse_autoincrement_link_value(new_value)
 
 							old_title_val, new_title_val = "", ""
-							result = frappe.db.get_values(
-								field_meta.options,
-								{"name": ("in", (old_value, new_value))},
-								["name", title_field],
+							lookup_values = [v for v in (old_value, new_value) if v not in (None, "")]
+							result = (
+								frappe.db.get_values(
+									field_meta.options,
+									{"name": ("in", lookup_values)},
+									["name", title_field],
+								)
+								if lookup_values
+								else ()
 							)
 							for r in result:
 								if r[0] == old_value:
 									old_title_val = r[1]
-								elif r[0] == new_value:
+								if r[0] == new_value:
 									new_title_val = r[1]
 							out.changed.append((df.fieldname, old_title_val, new_title_val))
 							continue
@@ -262,3 +265,12 @@ def _should_generate_html_diff(old_str: str, new_str: str) -> bool:
 def _as_string(value: str | None) -> str:
 	"""Convert the given value to a string."""
 	return cstr(value) if value is not None else ""
+
+
+def _parse_autoincrement_link_value(value) -> int | None:
+	if value in (None, ""):
+		return None
+	try:
+		return int(value)
+	except ValueError, TypeError:
+		return None
