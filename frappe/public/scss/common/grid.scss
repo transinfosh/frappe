@@ -213,6 +213,23 @@
 	}
 }
 
+.grid-body .data-row:not(.editable-row) {
+	> .row-index,
+	> .grid-static-col {
+		display: flex;
+		align-items: center;
+	}
+
+	> .row-index {
+		justify-content: center;
+	}
+
+	> .grid-static-col > .static-area {
+		width: 100%;
+		min-width: 0;
+	}
+}
+
 .row-check {
 	// height: 38px;
 	text-align: center;
