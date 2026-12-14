@@ -264,7 +264,7 @@ export default class GridRow {
 			)
 				.appendTo(this.row)
 				.on("click", function (e) {
-					if (!$(e.target).hasClass("grid-row-check")) {
+					if (!$(e.target).hasClass("grid-row-check") && !me.grid.df?.cannot_open_row) {
 						me.toggle_view();
 					}
 				});
@@ -1049,7 +1049,11 @@ export default class GridRow {
 				}
 			})
 			.on("click", function (event) {
-				if (frappe.ui.form.editable_row !== me) {
+				if (
+					frappe.ui.form.editable_row !== me &&
+					me.grid.allow_on_grid_editing() &&
+					me.grid.is_editable()
+				) {
 					var out = me.toggle_editable_row();
 				}
 				var col = this;
