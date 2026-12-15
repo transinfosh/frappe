@@ -40,6 +40,24 @@ frappe.views.BaseList = class BaseList {
 		return this.init_promise;
 	}
 
+	has_random_name_with_title() {
+		if (this.view_name !== "List") return false;
+		const autoname = (this.meta?.autoname || "").trim();
+		const title_field = (this.meta?.title_field || "").trim();
+		return (
+			(autoname === "hash" || autoname === "UUID") &&
+			Boolean(title_field && title_field !== "name")
+		);
+	}
+
+	should_hide_name_column() {
+		return this.settings?.hide_name_column ?? this.has_random_name_with_title();
+	}
+
+	should_hide_name_filter() {
+		return this.settings?.hide_name_filter ?? this.has_random_name_with_title();
+	}
+
 	setup_defaults() {
 		this.page_name = frappe.get_route_str();
 		this.meta = frappe.get_meta(this.doctype);
@@ -1184,7 +1202,7 @@ class FilterArea {
 		);
 		let fields = [];
 
-		if (!this.list_view.settings.hide_name_filter) {
+		if (!this.list_view.should_hide_name_filter()) {
 			let field = {
 				fieldtype: this.list_view?.meta?.autoname === "autoincrement" ? "Int" : "Data",
 				label: "ID",
