@@ -87,9 +87,9 @@ export default class LayoutFieldSelector {
 	}
 
 	shows_name_column() {
-		return (
-			this.subject_field.fieldname !== "name" && !this.list_view.settings?.hide_name_column
-		);
+		const hide_name_column =
+			this.list_view.should_hide_name_column?.() ?? this.list_view.settings?.hide_name_column;
+		return this.subject_field.fieldname !== "name" && !hide_name_column;
 	}
 
 	set_subject_field(meta) {
