@@ -133,13 +133,18 @@ body[data-route^="Form"] {
 .page-head {
 	z-index: 6;
 	position: sticky;
+	height: var(--page-head-height);
 	background: var(--bg-color);
 	border-bottom: 1px solid var(--border-color);
 	transition: 0.5s top;
 	top: 0;
 
+	> .container,
 	.page-head-content {
-		height: var(--page-head-height);
+		height: 100%;
+	}
+
+	.page-head-content {
 		padding: 8px 0px;
 		gap: 10px;
 	}

@@ -75,7 +75,7 @@
 	.dock-logo {
 		flex: 0 0 auto;
 		width: 100%;
-		height: calc(var(--page-head-height) + 1px);
+		height: var(--page-head-height);
 		margin-top: calc(var(--spacing) * -2);
 		border-bottom: 1px solid var(--outline-gray-1);
 		display: flex;
