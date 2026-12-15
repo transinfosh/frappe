@@ -41,10 +41,11 @@ frappe.views.BaseList = class BaseList {
 	}
 
 	has_random_name_with_title() {
-		const autoname = (this.meta?.autoname || "").trim().toLowerCase();
+		if (this.view_name !== "List") return false;
+		const autoname = (this.meta?.autoname || "").trim();
 		const title_field = (this.meta?.title_field || "").trim();
 		return (
-			(autoname === "hash" || autoname === "uuid") &&
+			(autoname === "hash" || autoname === "UUID") &&
 			Boolean(title_field && title_field !== "name")
 		);
 	}
