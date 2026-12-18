@@ -1,10 +1,12 @@
 const path = require("path");
 const fs = require("fs");
+const { randomUUID } = require("crypto");
 const glob = require("fast-glob");
 const { update_assets_json, merge_island_assets } = require("./assets_json");
 const { get_cached_island_assets } = require("./cached_islands");
 const esbuild = require("esbuild");
 const vue = require("esbuild-plugin-vue3");
+const vue_dedupe = require("./vue_dedupe");
 const yargs = require("yargs");
 const cliui = require("cliui")();
 const chalk = require("chalk");
@@ -216,7 +218,7 @@ function build_assets_for_apps(apps, files) {
 	return glob(include_patterns, { ignore: ignore_patterns }).then((files) => {
 		let output_path = assets_path;
 
-		let file_map = {};
+		let app_file_maps = new Map();
 		let style_file_map = {};
 		let rtl_style_file_map = {};
 		for (let file of files) {
@@ -232,10 +234,9 @@ function build_assets_for_apps(apps, files) {
 			}
 			output_name = path.join(app, "dist", output_name);
 
-			if (
-				Object.keys(file_map).includes(output_name) ||
-				Object.keys(style_file_map).includes(output_name)
-			) {
+			if (!app_file_maps.has(app)) app_file_maps.set(app, {});
+			let file_map = app_file_maps.get(app);
+			if (output_name in file_map || output_name in style_file_map) {
 				log_warn(`Duplicate output file ${output_name} generated from ${file}`);
 			}
 			if ([".css", ".scss", ".less", ".sass", ".styl"].includes(extension)) {
@@ -245,10 +246,12 @@ function build_assets_for_apps(apps, files) {
 				file_map[output_name] = file;
 			}
 		}
-		let build = build_files({
-			files: file_map,
-			outdir: output_path,
-		});
+		const builds = [];
+		for (const [app, files] of app_file_maps) {
+			if (Object.keys(files).length) {
+				builds.push(build_files({ app, files, outdir: output_path }));
+			}
+		}
 		let style_build = build_style_files({
 			files: style_file_map,
 			outdir: output_path,
@@ -258,7 +261,7 @@ function build_assets_for_apps(apps, files) {
 			outdir: output_path,
 			rtl_style: true,
 		});
-		return Promise.all([build, style_build, rtl_style_build]);
+		return Promise.all([...builds, style_build, rtl_style_build]);
 	});
 }
 
@@ -304,8 +307,18 @@ function get_files_to_build(files) {
 	};
 }
 
-function build_files({ files, outdir }) {
-	let build_plugins = [vue(), html_plugin, vue_style_plugin, build_cleanup_plugin];
+function build_files({ app, files, outdir }) {
+	const app_root = path.resolve(apps_path, app);
+	const vue_root = fs.existsSync(path.join(app_root, "node_modules", "vue"))
+		? app_root
+		: path.resolve(apps_path, "frappe");
+	let build_plugins = [
+		vue_dedupe(vue_root),
+		vue(),
+		html_plugin,
+		vue_style_plugin,
+		build_cleanup_plugin,
+	];
 	return esbuild.build(get_build_options(files, outdir, build_plugins));
 }
 
@@ -454,13 +467,8 @@ function log_built_assets(results) {
 	log(cliui.toString());
 }
 
-// to store previous build's assets.json for comparison
-let prev_assets_json;
-let curr_assets_json;
-
 async function write_assets_json(metafile) {
 	let rtl = false;
-	prev_assets_json = curr_assets_json;
 	let out = {};
 	for (let output in metafile.outputs) {
 		let info = metafile.outputs[output];
@@ -475,20 +483,16 @@ async function write_assets_json(metafile) {
 		}
 	}
 
-	const { next: new_assets_json } = await update_assets_json(
+	const { previous: prev_assets_json, next: new_assets_json } = await update_assets_json(
 		get_assets_json_path(rtl),
 		(assets_json) => ({
 			...assets_json,
 			...out,
 		})
 	);
-	curr_assets_json = new_assets_json;
-
 	await update_assets_json_in_cache();
 	if (argv["save-metafiles"]) {
-		// use current timestamp in readable formate as a suffix for filename
-		let current_timestamp = new Date().getTime();
-		const metafile_name = `meta-${current_timestamp}.json`;
+		const metafile_name = `meta-${Date.now()}-${randomUUID()}.json`;
 		await fs.promises.writeFile(`${metafile_name}`, JSON.stringify(metafile));
 		log(`Saved metafile as ${metafile_name}`);
 	}
